@@ -1,0 +1,4 @@
+# ローカル開発用 (Dev UI・クライアント・確認スクリプト)。事前準備ではこちらをインストールする
+-r requirements.txt
+agent-framework-devui==1.0.0b260813
+openai==2.54.0

@@ -1,0 +1,9 @@
+# Hosted Agent のコンテナに入る実行時依存関係 (azd deploy のリモートビルドで使われる)
+agent-framework-foundry==1.11.0
+agent-framework-foundry-hosting==1.0.0b260813
+agent-framework-orchestrations==1.1.0
+azure-ai-projects==2.3.0
+azure-identity==1.25.3
+mcp==1.29.0
+pydantic==2.13.4
+python-dotenv==1.2.3
