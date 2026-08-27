@@ -171,8 +171,28 @@ def main() -> None:
         run(f'azd env set {key} "{value}"')
         print(f"  azd env set {key}")
 
+    # 検証: FOUNDRY_PROJECT_ENDPOINT が実 URL に解決されるか (プレースホルダのまま残っていないか)。
+    # azure.yaml が ${FOUNDRY_PROJECT_ENDPOINT} を参照しているため、azd provision を実行すると
+    # この変数が自己参照プレースホルダ "${FOUNDRY_PROJECT_ENDPOINT}" で上書きされることがある。
+    resolved = run("azd env get-value FOUNDRY_PROJECT_ENDPOINT", check=False).stdout.strip()
+    if not resolved.startswith("https://"):
+        print(
+            "\n[警告] FOUNDRY_PROJECT_ENDPOINT が実 URL に解決されていません "
+            f"(現在値: {resolved!r})。\n"
+            "  azd provision を実行するとこの値がプレースホルダで上書きされることがあります。\n"
+            "  この azd_env_setup.py を再実行してから、azd provision は行わずに azd deploy を実行してください。"
+        )
+        raise SystemExit(1)
+
     print("\n設定後の azd 環境:")
     print(run("azd env get-values").stdout)
+    print(
+        "\n次のステップ:\n"
+        "  azd deploy        # 既存プロジェクトにデプロイ (azd provision は不要 / 再実行しないこと)\n"
+        "\n注意: azure.yaml が ${FOUNDRY_PROJECT_ENDPOINT} を参照しているため、azd provision を実行すると\n"
+        "この変数がプレースホルダで上書きされ、azd deploy が『no Host in request URL』で失敗します。\n"
+        "もし provision してしまった場合は、この azd_env_setup.py を再実行してから azd deploy してください。"
+    )
 
 
 if __name__ == "__main__":

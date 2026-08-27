@@ -488,13 +488,19 @@ azd ai agent run
 
 ### 5-4. Foundry にデプロイする
 
+既存プロジェクトへのデプロイなので、**`azd provision` は実行せず、`azd deploy` だけ**を実行します。
+
 ```powershell
-azd provision     # 既存プロジェクトへの接続確認のみ。新しい Azure リソースは作られません
 azd deploy
 ```
 
 `azd deploy` は `src/` を zip にして Foundry にアップロードし、Foundry 側で依存関係を解決してコンテナをビルドし、
 Hosted Agent のバージョンを作成します。**完了まで数分かかります**。その間に次の「仕組み」を確認しておきましょう。
+
+> **重要: `azd provision` は実行しないでください。** `azure.yaml` は既存プロジェクトを `${FOUNDRY_PROJECT_ENDPOINT}` で
+> 参照しています。`azd provision` を実行すると、この環境変数が自己参照プレースホルダで上書きされ、次の `azd deploy` が
+> **`no Host in request URL`** で失敗します。もし実行してしまった場合は、`python scripts/azd_env_setup.py` を再実行して
+> エンドポイントを実値に戻してから `azd deploy` してください。
 
 #### デプロイ中に: Hosted Agent の仕組み
 
@@ -568,6 +574,7 @@ azd ai agent invoke --new-session "TCK-1009 の状況を教えてください。
 | 症状 | 対処 |
 |---|---|
 | `azd ai agent run` で `Connection refused` / ポート競合 | 8088 を使っている他のプロセス (前回の `main.py` など) を終了する |
+| `azd deploy` が `no Host in request URL` | `FOUNDRY_PROJECT_ENDPOINT` がプレースホルダで上書きされている (多くは `azd provision` を実行したため)。`python scripts/azd_env_setup.py` を再実行し、`azd provision` は行わずに `azd deploy` する |
 | `azd deploy` が `AuthorizationFailed` | Foundry プロジェクトの **Foundry Project Manager** ロールが必要。講師に連絡 |
 | `azd deploy` 後にエージェントが `failed` | `azd ai agent monitor` でログを確認。`requirements.txt` と `main.py` が `src/` 直下にあるか確認 |
 | Playground で応答が返らない / タイムアウト | 初回はコールド スタートで時間がかかる。`azd ai agent monitor --follow` で進行を確認 |
@@ -630,7 +637,7 @@ azd ai agent delete            # azure.yaml のエージェントを削除 (ア�
 | 遅れを取り戻す | `python scripts/catchup.py <1-5>` |
 | azd 環境設定 | `python scripts/azd_env_setup.py` |
 | ローカルで Hosted Agent 実行 | `azd ai agent run` (→ `http://localhost:8088`) |
-| デプロイ | `azd provision` → `azd deploy` |
+| デプロイ | `azd deploy` (既存プロジェクトのため `azd provision` は不要・実行しない) |
 | 呼び出し | `azd ai agent invoke "..."` / `--new-session` / `--local` |
 | ログ | `azd ai agent monitor --follow` |
 | デプロイ情報 | `azd ai agent endpoint show` |
