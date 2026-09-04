@@ -8,9 +8,18 @@
 ## このハンズオンで作るもの
 
 Contoso 株式会社 情報システム部のヘルプデスクを想定します。社員からの問い合わせを受け取ると、
-3 つのエージェントが協調して **調査 → 分析 → チケット起票** を行い、その結果を返すアシスタントです。
+5 つのエージェントが協調して **Microsoft Learn の調査 → 司会による経路の振り分け → 分析・起票 / 直接回答 / 既存チケットの参照** を行い、
+その結果を返すアシスタントです。最後に、このワークフロー全体を 1 つのエージェントとして Foundry Hosted Agent に公開します。
 
 ![システム構成図](./assets/構成図.png)
+
+| エージェント | 役割 | 作るモジュール |
+|---|---|---|
+| IssueAnalyzerAgent | 障害・依頼を分析し、複雑度と見積もり時間を JSON (構造化出力) で返す | 1〜2 |
+| TicketAgent | 類似チケットを確認して起票する / 既存チケットを案内する | 2 |
+| ResponderAgent | 使い方・手順の質問にチケットを作らず回答する | 3 |
+| OrchestratorAgent | グループ チャットの司会。問い合わせの性質で経路 (起票 / 回答 / 参照) を選び、対応が済んだら終了する | 3 |
+| DocsAgent | Microsoft Learn を MCP で検索し、問い合わせに要約と参考情報 (URL) を付けてグループ チャットへ渡す | 4 |
 
 ## 学ぶこと
 
@@ -19,7 +28,7 @@ Contoso 株式会社 情報システム部のヘルプデスクを想定しま�
 | 1 | エージェントの基本と構造化出力 | `Agent`, `FoundryChatClient`, `response_format` |
 | 2 | ネイティブツール (関数呼び出し) | `tools=[...]`, `Annotated` + `Field` |
 | 3 | 複数エージェントの協調とルーティング (グループ チャット) | `GroupChatBuilder`, オーケストレーター (ルーティング + 終了判断) |
-| 4 | MCP ツールとワークフローの合成 | `MCPStreamableHTTPTool`, `SequentialBuilder`, `Workflow.as_agent()` |
+| 4 | MCP ツールとワークフローの合成 | `MCPStreamableHTTPTool`, `SequentialBuilder`, カスタム `Executor`, `Workflow.as_agent()` |
 | 5 | マネージド ホスティングへのデプロイ | `ResponsesHostServer`, `azd ai agent`, Responses プロトコル |
 
 ## 進め方
@@ -56,7 +65,9 @@ python scripts/check_env.py
 |---|---|
 | `src/agents.py` | **編集対象**。エージェントとワークフローの定義 |
 | `src/devui.py` | Dev UI の起動 (モジュール 1〜4) |
-| `src/main.py` | **モジュール 5 で作成**。Hosted Agent のエントリポイント |
+| `src/main.py` | **モジュール 5 で作成**。Hosted Agent のエントリポイント (初期状態には無い) |
+| `src/client.py` | デプロイ後に OpenAI SDK で Hosted Agent を呼び出すサンプル (モジュール 5) |
+| `src/PROMPT_ISSUE_SAMPLE.md` | Dev UI / Playground に貼るサンプル問い合わせ (経路別) |
 | `src/prompts/*.md` | 各エージェントの指示文 (日本語)。中身を読んでおくと動作が理解しやすい |
 | `src/tools/ticket_tools.py` | インメモリ チケットストア。`list_tickets` / `get_ticket` / `create_ticket` |
 | `src/tools/time_tools.py` | 複雑度 → 見積もり時間の計算ツール |
@@ -441,7 +452,7 @@ Dev UI を再起動すると、シーケンシャル ワークフローをエー
 1. DocsAgent が Learn を検索し、問い合わせの要約 + 参考情報 (URL) を返す
 2. その内容が 1 つの user メッセージにまとめられ、グループ チャットへ渡る
 3. モジュール 3 と同じルーティングが働き、起票経路なら分析・起票され (description に「参考情報」が含まれる)、
-   回答経路なら ResponderAgent が Learn の調査結果を使って回答する
+   回答経路なら ResponderAgent が Learn の調査結果を使って回答し、参照経路 (サンプル 5) なら TicketAgent が既存チケットを案内する
 
 ### 解説
 
@@ -635,7 +646,10 @@ azd ai agent invoke "TCK-1003 の状況を教えてください。"
 azd ai agent invoke "未対応のチケットを一覧にしてください。"
 ```
 
-`azd ai agent invoke` は既定で直前のセッションを再利用します。新しいセッションで始めるには `--new-session` を付けます。
+どちらも参照経路で、TicketAgent が `get_ticket` / `list_tickets` の結果を案内します。
+
+`azd ai agent invoke` は既定で直前のセッションと会話を再利用します。新しいセッション (別のサンドボックス) で始めるには `--new-session`、
+会話履歴だけを新しくするには `--new-conversation` を付けます。再デプロイ後に `404 Conversation not found` が出た場合も `--new-conversation` で解消します。
 
 **ログを追う** (別ターミナルで):
 
