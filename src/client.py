@@ -39,11 +39,10 @@ def main() -> None:
             if not text or text.lower() in {"exit", "quit"}:
                 break
 
-            # previous_response_id を渡すと、直前の応答に続く会話として扱われます
-            response = openai_client.responses.create(
-                input=text,
-                previous_response_id=previous_response_id,
-            )
+            # previous_response_id を渡すと、直前の応答に続く会話として扱われます。
+            # 1 ターン目は渡しません (None を渡すと JSON の null として送られ、エンドポイントが 400 で拒否します)
+            options = {"previous_response_id": previous_response_id} if previous_response_id else {}
+            response = openai_client.responses.create(input=text, **options)
             previous_response_id = response.id
             print(f"\nAgent> {response.output_text}\n")
 

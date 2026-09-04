@@ -47,8 +47,10 @@ Hosted Agent からベクターストアにアクセスする場合は、エー�
 
 ## C. Application Insights でトレースを確認する
 
-**Hosted Agent の場合**: プロジェクトに Application Insights が接続されていれば、基盤が接続文字列を自動注入し、
-プロトコル ライブラリが OpenTelemetry のトレースを送信します。追加のコードは不要です。
+**Hosted Agent の場合**: プロジェクトに Application Insights が接続されていれば、基盤が接続文字列と
+`APPLICATIONINSIGHTS_AUTH_MODE=entra` を自動注入し、プロトコル ライブラリがエージェント ID で OpenTelemetry のトレースを送信します。
+追加のコードは不要ですが、エージェント ID に App Insights の **Monitoring Metrics Publisher** ロールが必要です
+(付与手順はモジュール 5-4 の「デプロイ後に」を参照。無いとログに `Forbidden` が出続けます)。
 Azure ポータルの Application Insights → **調査 > トランザクションの検索** で、リクエストごとのモデル呼び出しやツール呼び出しを確認できます。
 
 **ローカル (Dev UI) の場合**: 明示的に構成します。

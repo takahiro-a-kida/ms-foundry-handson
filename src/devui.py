@@ -33,7 +33,11 @@ def main() -> None:
     names = [getattr(entity, "name", None) or type(entity).__name__ for entity in entities]
     print(f"Dev UI に登録するエンティティ: {names}")
     # auth_enabled=False: ローカル検証専用のため Bearer トークン認証を無効化 (ハンズオンの手間を減らす)
-    serve(entities=entities, port=8090, auto_open=True, auth_enabled=False)
+    # instrumentation_enabled=True: Agent Framework の OpenTelemetry 計装を有効化する。
+    #   エージェント呼び出し (invoke_agent)・モデル リクエスト (chat)・ツール実行 (execute_tool) がスパンとして
+    #   右側パネルの Traces タブに表示され、グループ チャットの内部の流れを追える (モジュール 3 で使う)。
+    #   メッセージ本文もスパンに記録されるため、ローカル検証専用の設定。
+    serve(entities=entities, port=8090, auto_open=True, auth_enabled=False, instrumentation_enabled=True)
 
 
 if __name__ == "__main__":

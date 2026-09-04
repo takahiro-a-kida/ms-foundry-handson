@@ -148,12 +148,4 @@ $env:PYTHONUTF8 = "1"
 
 ## トラブルシューティング
 
-| 症状 | 対処 |
-|---|---|
-| `python` が 3.14 など別バージョンを指す | `py -3.13 -m venv .venv` で仮想環境を作る |
-| `pip install` で `aiohttp` / `cryptography` などのビルドに失敗する (Windows ARM64) | 事前ビルド済み wheel が無い環境です。x64 の PC を使うか、講師に相談してください |
-| `az login` でブラウザが開かない | `az login --use-device-code --tenant <テナント>` |
-| `azd ext install` がプロキシで失敗する | `HTTPS_PROXY` 環境変数を設定してから再実行 |
-| `check_env.py` の `[4]` で拡張が見つからない | `azd ext install microsoft.foundry` を実行後、`azd ext list` で確認 |
-| `[6]` で `AuthorizationFailed` / 403 | Foundry プロジェクトの「Azure AI User」ロールが未付与の可能性。講師に連絡 |
-| `[6]` で `DeploymentNotFound` | `AZURE_AI_MODEL_DEPLOYMENT_NAME` がポータルのデプロイ名と一致しているか確認 |
+事前準備でつまずいたときの症状と対処は [troubleshooting.md](troubleshooting.md) の「1. 環境準備」にまとめています。

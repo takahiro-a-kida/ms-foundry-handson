@@ -6,7 +6,7 @@ src/agents.py にコピーすると、モジュール 4 まで完了した状態
 import os
 from typing import Any
 
-from agent_framework import Agent, AgentExecutor, MCPStreamableHTTPTool
+from agent_framework import Agent, MCPStreamableHTTPTool
 from agent_framework.foundry import FoundryChatClient
 from agent_framework_orchestrations import GroupChatBuilder, SequentialBuilder
 from azure.identity import DefaultAzureCredential
@@ -16,7 +16,7 @@ from models.issue_analyzer import IssueAnalyzer
 from prompts import load_prompt
 from tools.ticket_tools import TicketStore
 from tools.time_tools import TimeEstimateTools
-from workflows.helpers import flatten_to_user_message
+from workflows.helpers import DocsResearchExecutor
 
 load_dotenv()
 
@@ -126,12 +126,11 @@ def build_helpdesk_workflow(agents: dict[str, Agent], group_workflow):
     group_agent = group_workflow.as_agent(name="TicketCreationGroup")
     return SequentialBuilder(
         participants=[
-            agents["docs"],
-            AgentExecutor(
-                group_agent,
-                context_mode="custom",
-                context_filter=flatten_to_user_message,
-            ),
+            # DocsAgent はカスタム Executor で包み、調査結果のテキストだけを次の工程に渡す。
+            # Agent をそのまま渡すと MCP の検索結果 (数十 KB × 検索回数) がワークフローの状態に残り、
+            # Hosted Agent のチェックポイント (1 項目 1 MiB) を超えて保存に失敗する (モジュール 5)。
+            DocsResearchExecutor(agents["docs"]),
+            group_agent,
         ],
     ).build()
 

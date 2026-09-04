@@ -35,6 +35,7 @@ Contoso 株式会社 情報システム部のヘルプデスクを想定しま�
 
 - コマンドはすべて **リポジトリのルート** で、仮想環境を有効化した状態 (`.\.venv\Scripts\Activate.ps1`) で実行します。
 - Dev UI に貼り付けるサンプル問い合わせは [`src/PROMPT_ISSUE_SAMPLE.md`](../src/PROMPT_ISSUE_SAMPLE.md) にあります。
+- うまく動かないときは [troubleshooting.md](troubleshooting.md) を見てください (環境準備・Dev UI・Hosted Agent の症状別)。
 
 ---
 
@@ -60,6 +61,7 @@ python scripts/check_env.py
 | `src/tools/ticket_tools.py` | インメモリ チケットストア。`list_tickets` / `get_ticket` / `create_ticket` |
 | `src/tools/time_tools.py` | 複雑度 → 見積もり時間の計算ツール |
 | `src/models/issue_analyzer.py` | 構造化出力用の Pydantic モデル |
+| `src/workflows/helpers.py` | ワークフロー用ヘルパー。モジュール 4 で使うカスタム Executor (`DocsResearchExecutor`) |
 | `src/data/sample_tickets.py` | チケットのテストデータ (8 件) |
 | `azure.yaml` | azd のプロジェクト定義 (モジュール 5) |
 
@@ -105,6 +107,8 @@ python src/devui.py
 
 > Dev UI の右側パネルでは、モデルへのリクエスト、ツール呼び出し、トークン数などを確認できます。
 
+![Dev UI のスクリーンショット (IssueAnalyzerAgent)](assets/devui_issue_analyzer.png)
+
 ### 1-2. 構造化出力を有効にする
 
 自由文の応答は後段のエージェントやプログラムから扱いにくいため、応答を **JSON に固定**します。
@@ -130,6 +134,8 @@ Dev UI を再起動 (ターミナルで `Ctrl+C` → もう一度 `python src/de
 ```
 
 続けて **サンプル 2** (機能要望) を送信し、`complexity` が `"NA"` になることも確認してください。
+
+![Dev UI のスクリーンショット2 (IssueAnalyzerAgent)](assets/devui_issue_analyzer_2.png)
 
 ### 解説
 
@@ -171,6 +177,30 @@ LLM に数値を「推測」させる代わりに、この関数を呼ばせま�
     )
 ```
 
+Dev UI を再起動 (ターミナルで `Ctrl+C` → もう一度 `python src/devui.py`) し、`IssueAnalyzerAgent` を選んでサンプル 1 を送信します。
+右側パネルで次の 3 点を確認してください。
+
+1. ツール呼び出し `calculate_time_based_on_complexity` が表示され、引数 `complexity` がモデルの判定した複雑度と一致している
+2. ツールの戻り値が `見積もり: 6 時間 (複雑度 MEDIUM)` のような文字列になっている
+3. 応答 JSON の `time_estimate_hours` がその戻り値の時間と一致している
+
+![Dev UI のスクリーンショット3 (IssueAnalyzerAgent)](assets/devui_issue_analyzer_3.png)
+
+ツールが返す時間は `src/tools/time_tools.py` の対応表で決まります。応答がこの表と一致していれば、値を推測ではなくツールから取っています。
+
+| complexity | ツールの戻り値 | time_estimate_hours |
+|---|---|---|
+| NA | `見積もり: 0 時間 (機能要望・依頼のため見積もり対象外)` | `"0"` |
+| LOW | `見積もり: 2 時間 (複雑度 LOW)` | `"2"` |
+| MEDIUM | `見積もり: 6 時間 (複雑度 MEDIUM)` | `"6"` |
+| HIGH | `見積もり: 16 時間 (複雑度 HIGH)` | `"16"` |
+
+続けてサンプル 2 (機能要望) も送信してみてください。`complexity` は `"NA"` になり、ツールが `NA` で呼ばれれば `time_estimate_hours` は `"0"` になります。
+モデルが見積もり不要と判断してツールを呼ばず、`null` を返すこともあります。
+
+> ツールが呼ばれていないのに `time_estimate_hours` に数値が入っている場合は、モデルが推測しています。
+> Dev UI を再起動して `tools=` の変更が反映されているか、`src/prompts/issue_analyzer.md` の「必ずそのツールを呼び出して」の指示が残っているかを確認してください。
+
 ### 2-2. チケット管理エージェント TicketAgent を作成する
 
 `src/tools/ticket_tools.py` の `TicketStore` は、テストデータ 8 件を **メモリ上**に持つチケット管理システムです。
@@ -193,12 +223,26 @@ Dev UI を再起動すると、エンティティが 2 つになります。`Tic
 | 入力 | 期待する動き |
 |---|---|
 | `TCK-1003 の状況を教えてください。` | `get_ticket` が呼ばれ、413 エラーのチケットの詳細が返る |
+
+![Dev UI のスクリーンショット (TicketAgent)](assets/devui_ticket_agent.png)
+
+| 入力 | 期待する動き |
+|---|---|
 | `未対応 (open) のチケットを一覧にして、複雑度が高い順に教えてください。` | `list_tickets(status="open")` が呼ばれ 4 件が返る |
+
+![Dev UI のスクリーンショット (TicketAgent 一覧)](assets/devui_ticket_agent_list.png)
+
+| 入力 | 期待する動き |
+|---|---|
 | サンプル 1 を貼り付けて `このチケットを起票してください。` | `list_tickets(keyword=...)` で類似確認 → `create_ticket` → `TCK-1009` が作成される |
+
+![Dev UI のスクリーンショット (TicketAgent 起票)](assets/devui_ticket_agent_create.png)
+
+| 入力 | 期待する動き |
+|---|---|
 | サンプル 3 (504 タイムアウト) | 既存の `TCK-1006` と重複と判断し、起票せずに ID を案内する |
 
-`IssueAnalyzerAgent` でもサンプル 1 を再送し、右側パネルで `calculate_time_based_on_complexity` が呼ばれ、
-`time_estimate_hours` がその戻り値になっていることを確認してください。
+![Dev UI のスクリーンショット (TicketAgent 重複確認)](assets/devui_ticket_agent_duplicate.png)
 
 ### 解説
 
@@ -228,6 +272,7 @@ Dev UI を再起動すると、エンティティが 2 つになります。`Tic
 
 - **起票経路**: バグ・障害・追跡が必要な依頼 → IssueAnalyzerAgent (分析) → TicketAgent (起票 / 既存チケット案内)
 - **回答経路**: 使い方・手順の質問 → ResponderAgent (チケットを作らず直接回答)
+- **参照経路**: 既存チケットの状況確認・一覧 (サンプル 5) → TicketAgent (分析はせずに参照)
 
 > 参加者が固定の 1 本道なら `SequentialBuilder` で十分です。グループ チャットが活きるのは、このように
 > **司会が状況を見て複数の担当から選ぶ**ときです。
@@ -282,6 +327,11 @@ Dev UI を再起動すると、エージェント 4 つに加えて **`TicketCre
 4. TicketAgent が類似チケットを確認し、`create_ticket` で起票して ID を報告する (この報告は中間出力として表示される)
 5. OrchestratorAgent が `terminate: true` と `final_message` (チケット ID・件名・複雑度・見積もり) を返して会話が終了する
 
+![Dev UI のスクリーンショット (TicketCreationGroup サンプル1-1)](assets/ticket_creation_group_sample1-1.png)
+![Dev UI のスクリーンショット (TicketCreationGroup サンプル1-3)](assets/ticket_creation_group_sample1-3.png)
+![Dev UI のスクリーンショット (TicketCreationGroup サンプル1-5)](assets/ticket_creation_group_sample1-5.png)
+
+
 > IssueAnalyzerAgent の分析 (手順 2) は内部でのみ使われ、回答には表示されません。`intermediate_output_from` で
 > 表に出す担当を TicketAgent / ResponderAgent に絞っているため、IssueAnalyzer の生の JSON は混ざりません。
 
@@ -291,16 +341,30 @@ Dev UI を再起動すると、エージェント 4 つに加えて **`TicketCre
 2. ResponderAgent が手順を回答する (チケットは作らない)
 3. OrchestratorAgent が `terminate: true` と `final_message` (直接回答した旨) を返して会話が終了する
 
-**サンプル 3 (重複)** も試し、起票経路に入って TicketAgent が既存の `TCK-1006` を案内して終了することを確認してください。
-同じワークフローでも、入力によって IssueAnalyzer→Ticket と Responder のどちらに流れるかが変わります。
+![Dev UI のスクリーンショット (TicketCreationGroup サンプル4-1)](assets/ticket_creation_group_sample4-1.png)
+![Dev UI のスクリーンショット (TicketCreationGroup サンプル4-2)](assets/ticket_creation_group_sample4-3.png)
 
 ### 解説
 
 - `GroupChatBuilder` は「参加者」と「司会 (オーケストレーター)」からワークフローを作ります。
   司会は毎ターン、会話履歴を見て `next_speaker` / `terminate` を決めます。**このルーティングこそがグループ チャットの中心**です。
-- 司会の判断はプロンプト (`prompts/orchestrator.md`) で制御しています。問い合わせの性質で起票経路 (IssueAnalyzerAgent → TicketAgent) と
-  回答経路 (ResponderAgent) に振り分け、**終端の担当 (TicketAgent / ResponderAgent) が応答したら `terminate: true` と `final_message` で会話を終える**、
+- 司会の判断はプロンプト (`prompts/orchestrator.md`) で制御しています。問い合わせの性質で起票経路 (IssueAnalyzerAgent → TicketAgent)、
+  回答経路 (ResponderAgent)、参照経路 (TicketAgent) に振り分け、**終端の担当 (TicketAgent / ResponderAgent) が応答したら `terminate: true` と `final_message` で会話を終える**、
   **直前に発言した参加者を続けて指名しない**、という 2 つがルールになっています。最終的な出力は司会の `final_message` (結果の要約) です。
+- 司会には `response_format` を指定していませんが、応答は常に JSON になります。`GroupChatBuilder` が司会を呼び出すとき、内部で
+  `terminate` / `reason` / `next_speaker` / `final_message` の 4 キーを持つ Pydantic モデルを `response_format` に付け、
+  「次に何をするか JSON で答えよ」という指示と参加者一覧も毎ターン自動で会話に追加するためです。
+  ユーザー側で `response_format` を指定する必要はなく、プロンプト (`prompts/orchestrator.md`) は形式ではなく
+  「どの経路を選ぶか」「いつ終了するか」「final_message に何を書くか」という値の決め方に集中させています。
+- 司会が受け取る会話には **発言者の名前が付いていません**。参加者の応答は `author_name` 付きの assistant メッセージとして司会に渡りますが、
+  FoundryChatClient (Responses API) はメッセージの `author_name` を送信しないため、モデルには名前の無い assistant メッセージとして届きます。
+  司会自身の過去の判断 (JSON) も同じ会話に並ぶので、司会は「誰の発言か」を内容から推測するしかありません。
+  そのため `prompts/orchestrator.md` には、キーの構成 (`terminate` を含む JSON は自分の判断、`title` / `complexity` を含む JSON は IssueAnalyzerAgent、
+  `TCK-` を含む報告は TicketAgent) で発言者を見分ける基準を書いています。小さいモデルでは、この基準が無いと
+  IssueAnalyzerAgent の直後に `terminate: true` で終了してしまうことがあります。
+  参加者側も同じで、TicketAgent には IssueAnalyzerAgent の分析 JSON が名前なしの assistant として届きます。これを自分の発言と誤認して
+  「検索せずに返答してしまった」と謝るだけで終わったり、ツールを呼ばずに架空のチケット ID を報告したりすることがあるため、
+  `prompts/ticket_agent.md` にも「分析 JSON は自分の発言ではない。必ず list_tickets から始め、ツールの結果に無いチケット ID を書かない」と書いています。
 - なぜ「直前の参加者を続けて指名しない」が重要かというと、グループ チャットのフレームワークは直前に発言した参加者をブロードキャストの
   対象から外すため、司会が同じ参加者を 2 ターン連続で指名すると、その参加者に渡るメッセージが空になり
   「Messages are required for chat completions」エラーになります。本ハンズオンでは終端の担当が応答したら司会が終了するので、この状況は起きません。
@@ -318,6 +382,8 @@ Dev UI を再起動すると、エージェント 4 つに加えて **`TicketCre
 
 - [ ] 起票経路 (サンプル 1): 分析 → 起票 → 終了 の流れが完了する
 - [ ] 回答経路 (サンプル 4): ResponderAgent が直接回答して終了する (チケットは作られない)
+- [ ] 参照経路 (サンプル 5): TicketAgent が既存チケット TCK-1003 の状況を案内して終了する
+- [ ] Traces タブで、司会の判断 (`next_speaker` / `terminate`) と参加者の実行順を追える
 
 遅れた場合: `python scripts/catchup.py 3`
 
@@ -352,6 +418,8 @@ Microsoft Learn を検索する **DocsAgent** を MCP ツールで作り、「�
 Dev UI を再起動し、`DocsAgent` に `Azure App Service の Python アプリで 500 エラーの原因を調べる方法は？` と聞いてみてください。
 右側パネルで MCP ツール (`microsoft_docs_search` など) が呼ばれ、Learn の URL 付きで回答されます。
 
+![Dev UI のスクリーンショット (DocsAgent の回答例)](assets/docs_agent_example.png)
+
 ### 4-2. シーケンシャル ワークフローを組み立てる
 
 `build_helpdesk_workflow()` の `return None` を次に置き換えます。
@@ -360,12 +428,8 @@ Dev UI を再起動し、`DocsAgent` に `Azure App Service の Python アプリ
     group_agent = group_workflow.as_agent(name="TicketCreationGroup")
     return SequentialBuilder(
         participants=[
-            agents["docs"],
-            AgentExecutor(
-                group_agent,
-                context_mode="custom",
-                context_filter=flatten_to_user_message,
-            ),
+            DocsResearchExecutor(agents["docs"]),
+            group_agent,
         ],
     ).build()
 ```
@@ -385,8 +449,13 @@ Dev UI を再起動すると、シーケンシャル ワークフローをエー
   認証が必要なサーバーには `http_client=AsyncClient(headers={...})` でヘッダーを付けます。
 - ワークフローを `.as_agent()` で **1 つのエージェントとして扱える**ため、ワークフローを別のワークフローの参加者にできます (合成)。
   モジュール 3 で Dev UI に登録したときと同じ仕組みで、モジュール 5 ではワークフロー全体を 1 つの Hosted Agent として公開するために使います。
-- `AgentExecutor(..., context_mode="custom", context_filter=...)` で、前の工程から次の工程へ渡す内容を制御しています。
-  `flatten_to_user_message` (`src/workflows/helpers.py`) は、MCP ツール呼び出しの痕跡を落としてテキストだけを渡します。
+- `DocsResearchExecutor` (`src/workflows/helpers.py`) は、SequentialBuilder に Agent の代わりに渡せる**カスタム Executor** です。
+  `@handler` を付けたメソッドが前の工程から `list[Message]` を受け取り、`ctx.send_message()` で次の工程へ `list[Message]` を渡します。
+  ここでは DocsAgent を実行し、MCP ツール呼び出しの痕跡 (function call / result) を落として、元の問い合わせと調査結果の本文だけを
+  1 つの user メッセージにまとめています。
+- Agent をそのまま `participants` に渡すこともできます (内部で `AgentExecutor` に包まれます) が、その場合は検索結果 (1 回で約 40 KB) が
+  会話履歴としてワークフローの状態に残ります。モジュール 5 の Hosted Agent ではこの状態がチェックポイントとして保存され、
+  1 項目 1 MiB の上限を超えると保存に失敗するため、状態を持たないカスタム Executor にしています。
 
 ### チェックポイント 4
 
@@ -509,11 +578,50 @@ Hosted Agent のバージョンを作成します。**完了まで数分かか�
 | **バージョン** | `azd deploy` のたびにイミュータブルなバージョンが作られる。エンドポイントは 1 つのバージョンに 100% ルーティングされる |
 | **エージェント ID** | デプロイ時に専用の Entra ID が自動作成され、モデル呼び出しなどに使われる。手動でマネージド ID を設定する必要はない |
 | **セッションとサンドボックス** | 会話 (セッション) ごとに VM 分離されたサンドボックスが起動し、`$HOME` が永続化される。アイドル (既定 15 分) で停止し、次のリクエストで復元される |
-| **注入される環境変数** | `FOUNDRY_PROJECT_ENDPOINT`、`AZURE_AI_MODEL_DEPLOYMENT_NAME` (azure.yaml の `env`)、`APPLICATIONINSIGHTS_CONNECTION_STRING` (プロジェクトに App Insights が接続されている場合) |
+| **注入される環境変数** | `FOUNDRY_PROJECT_ENDPOINT`、`AZURE_AI_MODEL_DEPLOYMENT_NAME` (azure.yaml の `env`)、`APPLICATIONINSIGHTS_CONNECTION_STRING` と `APPLICATIONINSIGHTS_AUTH_MODE=entra` (プロジェクトに App Insights が接続されている場合。テレメトリはエージェント ID で送られる) |
+| **チェックポイント** | ワークフローの状態 (各 Executor の会話履歴・セッション・送信中のメッセージ) は、スーパーステップごとに Foundry のステート ストアへ保存される (1 項目 1 MiB 上限)。同じ会話の 2 ターン目以降は、最新のチェックポイントを復元してから新しい入力を渡す |
 | **プロトコル** | `responses` = OpenAI Responses API 互換。会話履歴・ストリーミング・バックグラウンド実行を基盤が管理する。独自ペイロードが必要なら `invocations` |
 | **エンドポイント** | `{project_endpoint}/agents/{name}/endpoint/protocols/openai/responses` |
 
 デプロイが完了すると、出力に **Agent playground (portal)** と **Agent endpoint** のリンクが表示されます。
+
+#### デプロイ後に: App Insights へのテレメトリ送信を許可する
+
+プロジェクトに Application Insights が接続されていると、Hosted Agent は**エージェント ID** を使ってトレース・ログ・ライブ メトリックを
+App Insights に送ります (基盤が `APPLICATIONINSIGHTS_CONNECTION_STRING` と `APPLICATIONINSIGHTS_AUTH_MODE=entra` を注入します)。
+エージェント ID はデプロイ時に作られるため、初回の `azd deploy` の後に App Insights の **Monitoring Metrics Publisher** ロールを付与します。
+付与しないと、ログに `Forbidden` が 1 秒おきに出続けます (エージェントの応答には影響しません)。
+
+3 つの値を集めてロールを割り当てます (PowerShell):
+
+```powershell
+# 1. エージェント ID のプリンシパル ID (azd deploy が azd 環境に書き込んでいる)
+$principalId = azd env get-value AGENT_HELPDESK_AGENT_INSTANCE_IDENTITY_PRINCIPAL_ID
+
+# 2. プロジェクトに接続されている App Insights のリソース ID (プロジェクトの接続一覧から category=AppInsights を探す)
+$projectId = azd env get-value AZURE_AI_PROJECT_ID
+$appInsightsId = az rest --method get --url "https://management.azure.com$projectId/connections?api-version=2025-06-01" `
+  --query "value[?properties.category=='AppInsights'].properties.target | [0]" -o tsv
+
+# 3. エージェント ID に App Insights のロールを付与する
+az role assignment create --assignee-object-id $principalId --assignee-principal-type ServicePrincipal `
+  --role "Monitoring Metrics Publisher" --scope $appInsightsId
+```
+
+付与できたことを確認します。
+
+```powershell
+az role assignment list --assignee $principalId --scope $appInsightsId -o table
+```
+
+| 手順 | 何をしているか |
+|---|---|
+| 1 | `azd deploy` は、作成したエージェント ID のプリンシパル ID を azd 環境 (`.azure/<env>/.env`) に保存している。`azd env get-values` で全体を確認できる |
+| 2 | Foundry プロジェクトの「接続」一覧を ARM API で取得し、App Insights 接続の `target` (リソース ID) を取り出す。ポータルで App Insights の概要ページを開き、リソース ID をコピーしても良い |
+| 3 | エージェント ID はサービス プリンシパルの一種 (`ServiceIdentity`)。App Insights のリソース スコープで、テレメトリ送信に必要な最小ロールを付与する |
+
+反映まで数分かかります。`azd ai agent monitor --follow` で `Forbidden` が止まることを確認してください。
+同じ手順をまとめたスクリプトが `scripts/grant_monitoring_role.py` にあります (ハンズオン後に別環境へ再デプロイするときなどに使えます)。
 
 ### 5-5. デプロイしたエージェントを呼び出す
 
@@ -569,19 +677,6 @@ azd ai agent invoke --new-session "TCK-1009 の状況を教えてください。
 実運用では、チケットのような共有状態は外部のデータストア (Cosmos DB、既存のチケット システムの API など) に置きます。
 本ハンズオンで「ツールをネイティブ関数で実装した」部分を、外部 API 呼び出しや MCP サーバーに差し替えるのが次のステップです。
 
-### トラブルシューティング
-
-| 症状 | 対処 |
-|---|---|
-| `azd ai agent run` で `Connection refused` / ポート競合 | 8088 を使っている他のプロセス (前回の `main.py` など) を終了する |
-| `azd deploy` が `no Host in request URL` | `FOUNDRY_PROJECT_ENDPOINT` がプレースホルダで上書きされている (多くは `azd provision` を実行したため)。`python scripts/azd_env_setup.py` を再実行し、`azd provision` は行わずに `azd deploy` する |
-| `azd deploy` が `AuthorizationFailed` | Foundry プロジェクトの **Foundry Project Manager** ロールが必要。講師に連絡 |
-| `azd deploy` 後にエージェントが `failed` | `azd ai agent monitor` でログを確認。`requirements.txt` と `main.py` が `src/` 直下にあるか確認 |
-| Playground で応答が返らない / タイムアウト | 初回はコールド スタートで時間がかかる。`azd ai agent monitor --follow` で進行を確認 |
-| `DefaultAzureCredential` のエラー (ローカル) | `az login` をやり直す。`azd auth logout` → `azd auth login` |
-| 原因が分からない | `azd ai agent doctor` で azd プロジェクト・認証・ロール・エンドポイントを一括診断できる |
-| azd が使えない | `python solutions/deploy_sdk.py` (azure-ai-projects SDK で同じデプロイを行う代替スクリプト) |
-
 ### チェックポイント 5
 
 - [ ] `azd ai agent run` でローカルの Hosted Agent を呼び出せる
@@ -602,7 +697,7 @@ azd ai agent invoke --new-session "TCK-1009 の状況を教えてください。
 | ネイティブツールを使うエージェント | `TicketAgent` + `TicketStore` のメソッド |
 | MCP ツールを使うエージェント | `DocsAgent` + `MCPStreamableHTTPTool` |
 | グループ チャット | `GroupChatBuilder(participants, orchestrator_agent)` |
-| ワークフローの合成 | `SequentialBuilder([docs, AgentExecutor(group.as_agent())])` |
+| ワークフローの合成 | `SequentialBuilder([DocsResearchExecutor(docs), group.as_agent()])` |
 | マネージド ホスティング | `ResponsesHostServer(workflow.as_agent())` + `azd deploy` |
 
 ### 発展課題
@@ -636,6 +731,7 @@ azd ai agent delete            # azure.yaml のエージェントを削除 (ア�
 | Dev UI 起動 | `python src/devui.py` → `http://localhost:8090` |
 | 遅れを取り戻す | `python scripts/catchup.py <1-5>` |
 | azd 環境設定 | `python scripts/azd_env_setup.py` |
+| App Insights ロール付与 (デプロイ後) | 5-4 の手順: `azd env get-value` → `az rest` → `az role assignment create` (まとめて行うなら `python scripts/grant_monitoring_role.py`) |
 | ローカルで Hosted Agent 実行 | `azd ai agent run` (→ `http://localhost:8088`) |
 | デプロイ | `azd deploy` (既存プロジェクトのため `azd provision` は不要・実行しない) |
 | 呼び出し | `azd ai agent invoke "..."` / `--new-session` / `--local` |

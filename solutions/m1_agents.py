@@ -3,7 +3,7 @@
 import os
 from typing import Any
 
-from agent_framework import Agent, AgentExecutor, MCPStreamableHTTPTool
+from agent_framework import Agent, MCPStreamableHTTPTool
 from agent_framework.foundry import FoundryChatClient
 from agent_framework_orchestrations import GroupChatBuilder, SequentialBuilder
 from azure.identity import DefaultAzureCredential
@@ -13,7 +13,7 @@ from models.issue_analyzer import IssueAnalyzer
 from prompts import load_prompt
 from tools.ticket_tools import TicketStore
 from tools.time_tools import TimeEstimateTools
-from workflows.helpers import flatten_to_user_message
+from workflows.helpers import DocsResearchExecutor
 
 load_dotenv()
 

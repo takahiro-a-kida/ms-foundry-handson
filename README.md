@@ -29,7 +29,7 @@
 | [docs/00_prework.md](docs/00_prework.md) | 受講者 | **当日までに済ませる事前準備** (インストール・サインイン・環境チェック) |
 | [docs/workshop.md](docs/workshop.md) | 受講者 | ハンズオン本編 (モジュール 0〜6) |
 | [docs/appendix.md](docs/appendix.md) | 受講者 | 発展課題 (RAG・可観測性・Toolbox など) |
-| [docs/instructor_notes.md](docs/instructor_notes.md) | 講師 | リハーサル検証項目・進行のチェックポイント・既知の注意点 |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | 受講者 | 症状別のトラブルシューティング (環境準備・Dev UI・Hosted Agent・ログの読み方) |
 
 ## リポジトリ構成
 
@@ -47,7 +47,7 @@ workshop-lab/
 │   ├─ tools/time_tools.py        # 見積もりツール
 │   ├─ data/sample_tickets.py     # チケットのテストデータ (日本語)
 │   ├─ prompts/*.md               # 各エージェントの指示文 (日本語)
-│   ├─ workflows/helpers.py       # ワークフロー用ヘルパー
+│   ├─ workflows/helpers.py       # ワークフロー用ヘルパー (DocsResearchExecutor)
 │   ├─ PROMPT_ISSUE_SAMPLE.md     # Dev UI / Playground に貼るサンプル問い合わせ
 │   ├─ requirements.txt           # 実行時依存 (Hosted Agent のリモート ビルドで使用)
 │   └─ requirements-dev.txt       # ローカル開発用 (Dev UI など)
@@ -55,6 +55,7 @@ workshop-lab/
 └─ scripts/
     ├─ check_env.py           # 事前準備の確認
     ├─ azd_env_setup.py       # src/.env から azd 環境を設定 (モジュール 5)
+    ├─ grant_monitoring_role.py # エージェント ID に App Insights のロールを付与 (モジュール 5、デプロイ後)
     └─ catchup.py             # 遅れたときに solutions をコピー (0 で初期状態に戻す)
 ```
 
